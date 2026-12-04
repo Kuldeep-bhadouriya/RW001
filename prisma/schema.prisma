@@ -1,0 +1,73 @@
+// Prisma schema for the Gwalior real-life experience platform.
+// Designed for multi-city expansion and reuse by the Local Hangout Planner.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum PlaceCategory {
+  HERITAGE
+  CAFE
+  RESTAURANT
+  STREET_FOOD
+  PARK
+  CULTURE
+  SHOPPING
+  ENTERTAINMENT
+  VIEWPOINT
+  OTHER
+}
+
+enum PriceRange {
+  FREE
+  BUDGET
+  MODERATE
+  EXPENSIVE
+}
+
+model City {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  name        String
+  state       String
+  country     String   @default("India")
+  latitude    Float
+  longitude   Float
+  defaultZoom Float    @default(12.5)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  places Place[]
+
+  @@index([isActive])
+}
+
+model Place {
+  id                  String        @id @default(cuid())
+  slug                String
+  name                String
+  description         String?       @db.Text
+  category            PlaceCategory
+  address             String
+  cityId              String
+  city                City          @relation(fields: [cityId], references: [id], onDelete: Restrict)
+  latitude            Float
+  longitude           Float
+  images              String[]      @default([])
+  tags                String[]      @default([])
+  estimatedPriceRange PriceRange?
+  openingHours        Json?
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+
+  @@unique([cityId, slug])
+  @@index([cityId])
+  @@index([cityId, category])
+  @@index([latitude, longitude])
+}
