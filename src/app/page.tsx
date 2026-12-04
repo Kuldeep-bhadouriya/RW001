@@ -44,7 +44,7 @@ export default function Home() {
               Module 01
             </span>
             <span className="text-xs font-medium text-zinc-400 transition-transform group-hover:translate-x-0.5 dark:text-zinc-500">
-              View placeholder →
+              Explore map →
             </span>
           </div>
           <h2 className="mt-3 text-xl font-semibold text-zinc-900 dark:text-zinc-50">
@@ -65,7 +65,7 @@ export default function Home() {
               Module 02
             </span>
             <span className="text-xs font-medium text-zinc-400 transition-transform group-hover:translate-x-0.5 dark:text-zinc-500">
-              View placeholder →
+              Plan a hangout →
             </span>
           </div>
           <h2 className="mt-3 text-xl font-semibold text-zinc-900 dark:text-zinc-50">

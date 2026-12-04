@@ -44,6 +44,7 @@ model City {
   updatedAt   DateTime @updatedAt
 
   places Place[]
+  plans  HangoutPlan[]
 
   @@index([isActive])
 }
@@ -63,11 +64,60 @@ model Place {
   tags                String[]      @default([])
   estimatedPriceRange PriceRange?
   openingHours        Json?
-  createdAt           DateTime      @default(now())
-  updatedAt           DateTime      @updatedAt
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+
+  planStops           HangoutPlanStop[]
 
   @@unique([cityId, slug])
   @@index([cityId])
   @@index([cityId, category])
   @@index([latitude, longitude])
+}
+
+model HangoutPlan {
+  id                String            @id @default(cuid())
+  title             String
+  cityId            String
+  city              City              @relation(fields: [cityId], references: [id], onDelete: Restrict)
+  /** Nullable owner ID ready to associate plans when authentication is added. */
+  userId            String?
+  /** Opaque cookie token scoping temporary plans for unauthenticated users. */
+  guestToken        String?
+  isTemporary       Boolean           @default(true)
+  expiresAt         DateTime?
+  mood              String
+  budget            String
+  companions        String
+  distanceRange     String            @default("any")
+  startingLabel     String?
+  startingLatitude  Float?
+  startingLongitude Float?
+  startingSource    String?
+  stops             HangoutPlanStop[]
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  @@index([userId, updatedAt])
+  @@index([guestToken, updatedAt])
+  @@index([cityId])
+}
+
+model HangoutPlanStop {
+  id            String      @id @default(cuid())
+  planId        String
+  plan          HangoutPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  placeId       String
+  place         Place       @relation(fields: [placeId], references: [id], onDelete: Cascade)
+  position      Int
+  suggestedRole String
+  reason        String      @db.Text
+  score         Float       @default(0)
+  distanceKm    Float?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@unique([planId, position])
+  @@unique([planId, placeId])
+  @@index([planId, position])
 }

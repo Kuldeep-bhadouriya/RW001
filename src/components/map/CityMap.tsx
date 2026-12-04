@@ -21,10 +21,12 @@ import { PlaceDetails } from "@/components/places/PlaceDetails";
 import { GWALIOR_MAP_DEFAULTS } from "@/lib/map/constants";
 import { getCategoryMarkerStyle } from "@/lib/map/marker-styles";
 import { fetchMapPlaces } from "@/lib/places/client";
+import { hasValidCoordinates } from "@/lib/places/distance";
 import type {
   MapPlace,
   PlaceDetails as PlaceDetailsData,
 } from "@/types/place";
+import type { StartingLocation } from "@/types/planner";
 
 interface CityMapProps {
   citySlug?: string;
@@ -35,6 +37,19 @@ interface CityMapProps {
   onRetry?: () => void;
   emptyState?: ReactNode;
   onPlaceSelect?: (place: MapPlace) => void;
+  /** Optional controlled selected place ID (used when synced with external lists). */
+  selectedPlaceId?: string | null;
+  onSelectedPlaceIdChange?: (placeId: string | null) => void;
+  /** Optional 1-based planned stop numbers keyed by place ID to highlight plan stops. */
+  plannedPlaceOrder?: Record<string, number>;
+  /** Optional starting location pin displayed on the map when valid coordinates exist. */
+  startingLocation?: StartingLocation | null;
+  /** Optional preloaded details keyed by place ID to render immediately on selection. */
+  knownPlaceDetails?: Record<string, PlaceDetailsData>;
+  /** Optional renderer for PlaceDetails' `actions` slot for the selected place. */
+  renderPlaceActions?: (place: PlaceDetailsData) => ReactNode;
+  /** Optional wrapper height/sizing override for the map container. */
+  containerClassName?: string;
 }
 
 interface MarkerEntry {
@@ -45,24 +60,55 @@ interface MarkerEntry {
 }
 
 const BASE_MARKER_CLASSES =
-  "flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border-2 border-white text-white shadow-md transition-transform hover:scale-110 focus:outline-none";
+  "relative flex cursor-pointer items-center justify-center rounded-full border-2 border-white text-white shadow-md transition-transform hover:scale-110 focus:outline-none";
 
 function applyMarkerElement(
   button: HTMLButtonElement,
   place: MapPlace,
-  isSelected: boolean
+  isSelected: boolean,
+  planOrder: number | undefined,
+  hasActivePlan: boolean
 ) {
   const style = getCategoryMarkerStyle(place.category);
-  button.className = `${BASE_MARKER_CLASSES} ${style.bgClass} ${
-    isSelected ? `scale-125 ring-4 ${style.ringClass}` : ""
-  }`;
-  button.setAttribute("aria-label", `${place.name} (${style.label})`);
-  button.setAttribute("aria-pressed", String(isSelected));
-  button.title = place.name;
+  const isInPlan = planOrder !== undefined;
 
-  if (button.dataset.category !== place.category) {
+  const sizeClass = isInPlan
+    ? "h-9 w-9"
+    : hasActivePlan
+      ? "h-6 w-6 opacity-45 hover:opacity-90"
+      : "h-8 w-8";
+
+  const highlightClass = isSelected
+    ? `scale-125 ring-4 ${style.ringClass}`
+    : isInPlan
+      ? "ring-2 ring-amber-400 shadow-lg"
+      : "";
+
+  button.className = `${BASE_MARKER_CLASSES} ${sizeClass} ${style.bgClass} ${highlightClass}`;
+  button.setAttribute(
+    "aria-label",
+    isInPlan
+      ? `Stop ${planOrder}: ${place.name} (${style.label})`
+      : `${place.name} (${style.label})`
+  );
+  button.setAttribute("aria-pressed", String(isSelected));
+  button.title = isInPlan ? `#${planOrder} ${place.name}` : place.name;
+
+  const orderKey = isInPlan ? String(planOrder) : "";
+  if (
+    button.dataset.category !== place.category ||
+    button.dataset.planOrder !== orderKey
+  ) {
     button.dataset.category = place.category;
-    button.innerHTML = `<svg class="h-4 w-4 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${style.iconPaths}</svg>`;
+    button.dataset.planOrder = orderKey;
+
+    const iconSizeClass =
+      !isInPlan && hasActivePlan ? "h-3 w-3" : "h-4 w-4";
+    const orderBadge = isInPlan
+      ? `<span class="pointer-events-none absolute -top-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full border border-white bg-zinc-900 px-1 text-[10px] font-bold leading-none text-white shadow-xs">${planOrder}</span>`
+      : "";
+
+    button.innerHTML = `<svg class="${iconSizeClass} pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${style.iconPaths}</svg>${orderBadge}`;
   }
 }
 
@@ -74,13 +120,22 @@ export function CityMap({
   onRetry: onRetryProp,
   emptyState,
   onPlaceSelect,
+  selectedPlaceId: controlledSelectedPlaceId,
+  onSelectedPlaceIdChange,
+  plannedPlaceOrder,
+  startingLocation,
+  knownPlaceDetails,
+  renderPlaceActions,
+  containerClassName,
 }: CityMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const markersRef = useRef<globalThis.Map<string, MarkerEntry>>(
     new globalThis.Map()
   );
+  const startMarkerRef = useRef<Marker | null>(null);
   const onPlaceSelectRef = useRef(onPlaceSelect);
+  const onSelectedPlaceIdChangeRef = useRef(onSelectedPlaceIdChange);
 
   const [isMapLoaded, setIsMapLoaded] = useState(false);
   const [mapError, setMapError] = useState<string | null>(null);
@@ -90,7 +145,9 @@ export function CityMap({
     placesProp === undefined
   );
   const [placesError, setPlacesError] = useState<string | null>(null);
-  const [selectedPlaceId, setSelectedPlaceId] = useState<string | null>(null);
+  const [internalSelectedPlaceId, setInternalSelectedPlaceId] = useState<
+    string | null
+  >(null);
 
   const [placeDetails, setPlaceDetails] = useState<PlaceDetailsData | null>(
     null
@@ -102,6 +159,30 @@ export function CityMap({
     onPlaceSelectRef.current = onPlaceSelect;
   }, [onPlaceSelect]);
 
+  useEffect(() => {
+    onSelectedPlaceIdChangeRef.current = onSelectedPlaceIdChange;
+  }, [onSelectedPlaceIdChange]);
+
+  const isControlledSelection = controlledSelectedPlaceId !== undefined;
+  const selectedPlaceId = isControlledSelection
+    ? controlledSelectedPlaceId
+    : internalSelectedPlaceId;
+
+  const setSelectedPlaceId = useCallback(
+    (nextId: string | null) => {
+      if (!isControlledSelection) {
+        setInternalSelectedPlaceId(nextId);
+      }
+      onSelectedPlaceIdChangeRef.current?.(nextId);
+    },
+    [isControlledSelection]
+  );
+  const setSelectedPlaceIdRef = useRef(setSelectedPlaceId);
+
+  useEffect(() => {
+    setSelectedPlaceIdRef.current = setSelectedPlaceId;
+  }, [setSelectedPlaceId]);
+
   const activePlaces = placesProp ?? fetchedPlaces;
   const effectivePlacesLoading = isLoadingProp ?? isPlacesLoading;
   const effectivePlacesError =
@@ -111,13 +192,18 @@ export function CityMap({
     () => activePlaces.find((p) => p.id === selectedPlaceId) ?? null,
     [activePlaces, selectedPlaceId]
   );
+  const selectedPlaceRef = useRef<MapPlace | null>(selectedPlace);
+
+  useEffect(() => {
+    selectedPlaceRef.current = selectedPlace;
+  }, [selectedPlace]);
 
   const handleCloseDetails = useCallback(() => {
     setSelectedPlaceId(null);
     setPlaceDetails(null);
     setDetailsError(null);
     setIsDetailsLoading(false);
-  }, []);
+  }, [setSelectedPlaceId]);
 
   const loadPlaces = useCallback(
     async (signal?: AbortSignal) => {
@@ -250,7 +336,7 @@ export function CityMap({
       });
 
       map.on("click", () => {
-        setSelectedPlaceId(null);
+        setSelectedPlaceIdRef.current(null);
       });
 
       map.on("error", (event: ErrorEvent) => {
@@ -274,6 +360,8 @@ export function CityMap({
     }
 
     return () => {
+      startMarkerRef.current?.remove();
+      startMarkerRef.current = null;
       markerStore.forEach(({ marker }) => marker.remove());
       markerStore.clear();
       resizeObserver?.disconnect();
@@ -302,17 +390,55 @@ export function CityMap({
     };
   }, [loadPlaces, placesProp]);
 
+  // Clear selection if the active filtered places no longer include the selected place.
+  useEffect(() => {
+    if (
+      !effectivePlacesLoading &&
+      selectedPlaceId &&
+      !activePlaces.some((place) => place.id === selectedPlaceId)
+    ) {
+      queueMicrotask(() => {
+        setSelectedPlaceId(null);
+      });
+    }
+  }, [activePlaces, effectivePlacesLoading, selectedPlaceId, setSelectedPlaceId]);
+
+  // Ease map to the selected place when the selected place ID changes.
+  useEffect(() => {
+    const map = mapRef.current;
+    const target = selectedPlaceRef.current;
+    if (!map || !isMapLoaded || !selectedPlaceId || !hasValidCoordinates(target)) {
+      return;
+    }
+
+    map.easeTo({
+      center: [target.longitude, target.latitude],
+      duration: 350,
+    });
+  }, [isMapLoaded, selectedPlaceId]);
+
   // Load full place details whenever a marker is selected.
   useEffect(() => {
     if (!selectedPlaceId) {
       return;
     }
 
+    const preloaded = knownPlaceDetails?.[selectedPlaceId];
+    if (preloaded) {
+      queueMicrotask(() => {
+        setDetailsError(null);
+        setIsDetailsLoading(false);
+        setPlaceDetails(preloaded);
+      });
+    }
+
     const controller = new AbortController();
-    queueMicrotask(() => {
-      setPlaceDetails((prev) => (prev?.id === selectedPlaceId ? prev : null));
-      void loadPlaceDetails(selectedPlaceId, controller.signal);
-    });
+    if (!preloaded) {
+      queueMicrotask(() => {
+        setPlaceDetails((prev) => (prev?.id === selectedPlaceId ? prev : null));
+        void loadPlaceDetails(selectedPlaceId, controller.signal);
+      });
+    }
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -325,13 +451,14 @@ export function CityMap({
       controller.abort();
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [handleCloseDetails, loadPlaceDetails, selectedPlaceId]);
+  }, [handleCloseDetails, knownPlaceDetails, loadPlaceDetails, selectedPlaceId]);
 
-  // Reconcile markers in place whenever place data changes without recreating the map.
+  // Reconcile markers in place whenever place data or plan order changes without recreating the map.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !isMapLoaded) return;
 
+    const hasActivePlan = plannedPlaceOrder !== undefined;
     const markerStore = markersRef.current;
     const nextIds = new Set(activePlaces.map((place) => place.id));
 
@@ -343,8 +470,14 @@ export function CityMap({
     }
 
     for (const place of activePlaces) {
+      if (!hasValidCoordinates(place)) {
+        continue;
+      }
+
       const existing = markerStore.get(place.id);
       const isSelected = place.id === selectedPlaceId;
+      const planOrder = plannedPlaceOrder?.[place.id];
+      const zIndex = isSelected ? "30" : planOrder !== undefined ? "20" : "1";
 
       if (existing) {
         if (
@@ -354,19 +487,23 @@ export function CityMap({
           existing.marker.setLngLat([place.longitude, place.latitude]);
         }
         existing.place = place;
-        existing.container.style.zIndex = isSelected ? "10" : "";
-        applyMarkerElement(existing.button, place, isSelected);
+        existing.container.style.zIndex = zIndex;
+        applyMarkerElement(
+          existing.button,
+          place,
+          isSelected,
+          planOrder,
+          hasActivePlan
+        );
         continue;
       }
 
       const wrapper = document.createElement("div");
-      if (isSelected) {
-        wrapper.style.zIndex = "10";
-      }
+      wrapper.style.zIndex = zIndex;
 
       const button = document.createElement("button");
       button.type = "button";
-      applyMarkerElement(button, place, isSelected);
+      applyMarkerElement(button, place, isSelected, planOrder, hasActivePlan);
       wrapper.appendChild(button);
 
       const entry: MarkerEntry = {
@@ -381,23 +518,69 @@ export function CityMap({
         const latest = entry.place;
         setSelectedPlaceId(latest.id);
         onPlaceSelectRef.current?.(latest);
-        map.easeTo({
-          center: [latest.longitude, latest.latitude],
-          duration: 350,
-        });
       });
 
       entry.marker.setLngLat([place.longitude, place.latitude]).addTo(map);
       markerStore.set(place.id, entry);
     }
-  }, [activePlaces, isMapLoaded, selectedPlaceId]);
+  }, [
+    activePlaces,
+    isMapLoaded,
+    plannedPlaceOrder,
+    selectedPlaceId,
+    setSelectedPlaceId,
+  ]);
+
+  // Display or clear the optional starting-location pin without affecting place markers.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !isMapLoaded) return;
+
+    if (!hasValidCoordinates(startingLocation)) {
+      startMarkerRef.current?.remove();
+      startMarkerRef.current = null;
+      return;
+    }
+
+    if (!startMarkerRef.current) {
+      const el = document.createElement("div");
+      el.className =
+        "flex h-7 items-center gap-1 rounded-full border-2 border-white bg-emerald-600 px-2 text-[11px] font-semibold text-white shadow-md";
+      el.textContent = "Start";
+      el.title = `Starting point: ${startingLocation.label}`;
+      el.setAttribute(
+        "aria-label",
+        `Starting location: ${startingLocation.label}`
+      );
+
+      startMarkerRef.current = new Marker({ element: el, anchor: "center" })
+        .setLngLat([startingLocation.longitude, startingLocation.latitude])
+        .addTo(map);
+    } else {
+      startMarkerRef.current.setLngLat([
+        startingLocation.longitude,
+        startingLocation.latitude,
+      ]);
+      const el = startMarkerRef.current.getElement();
+      el.title = `Starting point: ${startingLocation.label}`;
+      el.setAttribute(
+        "aria-label",
+        `Starting location: ${startingLocation.label}`
+      );
+    }
+  }, [isMapLoaded, startingLocation]);
 
   const selectedStyle = selectedPlace
     ? getCategoryMarkerStyle(selectedPlace.category)
     : null;
 
   return (
-    <div className="relative h-[68dvh] min-h-[460px] w-full overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-100 shadow-xs sm:h-[70dvh] sm:min-h-[540px] dark:border-zinc-800 dark:bg-zinc-900">
+    <div
+      className={
+        containerClassName ??
+        "relative h-[68dvh] min-h-[460px] w-full overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-100 shadow-xs sm:h-[70dvh] sm:min-h-[540px] dark:border-zinc-800 dark:bg-zinc-900"
+      }
+    >
       <div
         ref={containerRef}
         className="h-full w-full"
@@ -419,7 +602,7 @@ export function CityMap({
         activePlaces.length === 0 && (
           <div
             role="status"
-            className="pointer-events-none absolute top-3 left-1/2 z-10 -translate-x-1/2 rounded-full border border-zinc-200 bg-white/95 px-3.5 py-1.5 text-xs font-medium text-zinc-700 shadow-sm backdrop-blur-xs dark:border-zinc-800 dark:bg-zinc-950/95 dark:text-zinc-300"
+            className="pointer-events-none absolute top-12 left-1/2 z-10 -translate-x-1/2 rounded-full border border-zinc-200 bg-white/95 px-3.5 py-1.5 text-xs font-medium text-zinc-700 shadow-sm backdrop-blur-xs sm:top-3 dark:border-zinc-800 dark:bg-zinc-950/95 dark:text-zinc-300"
           >
             Loading places…
           </div>
@@ -428,7 +611,7 @@ export function CityMap({
       {isMapLoaded && !mapError && effectivePlacesError && (
         <div
           role="alert"
-          className="absolute top-3 left-1/2 z-10 flex max-w-[calc(100%-6rem)] -translate-x-1/2 items-center gap-2.5 rounded-xl border border-red-200 bg-white/95 px-3.5 py-2 text-xs text-red-700 shadow-sm backdrop-blur-xs dark:border-red-900/60 dark:bg-zinc-950/95 dark:text-red-300"
+          className="absolute top-12 left-1/2 z-10 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-2.5 rounded-xl border border-red-200 bg-white/95 px-3.5 py-2 text-xs text-red-700 shadow-sm backdrop-blur-xs sm:top-3 sm:max-w-[calc(100%-6rem)] dark:border-red-900/60 dark:bg-zinc-950/95 dark:text-red-300"
         >
           <span className="truncate">{effectivePlacesError}</span>
           <button
@@ -446,7 +629,7 @@ export function CityMap({
         !effectivePlacesLoading &&
         !effectivePlacesError &&
         activePlaces.length === 0 && (
-          <div className="absolute top-3 left-1/2 z-10 max-w-[calc(100%-6rem)] -translate-x-1/2">
+          <div className="absolute top-12 left-1/2 z-10 max-w-[calc(100%-1.5rem)] -translate-x-1/2 sm:top-3 sm:max-w-[calc(100%-6rem)]">
             {emptyState ?? (
               <div className="pointer-events-none rounded-full border border-zinc-200 bg-white/95 px-3.5 py-1.5 text-xs font-medium text-zinc-600 shadow-sm backdrop-blur-xs dark:border-zinc-800 dark:bg-zinc-950/95 dark:text-zinc-400">
                 No places available yet.
@@ -465,6 +648,7 @@ export function CityMap({
             <PlaceDetails
               place={placeDetails}
               onClose={handleCloseDetails}
+              actions={renderPlaceActions?.(placeDetails)}
               className="h-full max-h-full"
             />
           ) : (
