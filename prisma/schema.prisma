@@ -64,6 +64,11 @@ model Place {
   tags                String[]      @default([])
   estimatedPriceRange PriceRange?
   openingHours        Json?
+  hasDiscount         Boolean       @default(false)
+  discountPercent     Int?
+  discountLabel       String?
+  discountDetails     String?       @db.Text
+  discountValidUntil  DateTime?
   createdAt           DateTime          @default(now())
   updatedAt           DateTime          @updatedAt
 
@@ -72,6 +77,7 @@ model Place {
   @@unique([cityId, slug])
   @@index([cityId])
   @@index([cityId, category])
+  @@index([cityId, hasDiscount])
   @@index([latitude, longitude])
 }
 

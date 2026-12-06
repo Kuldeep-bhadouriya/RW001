@@ -1,19 +1,28 @@
 import { prisma } from "@/lib/prisma";
 import type { MapPlace, PlaceDetails } from "@/types/place";
 
-export const PLACE_DETAILS_SELECT = {
+export const MAP_PLACE_SELECT = {
   id: true,
   slug: true,
   name: true,
-  description: true,
   category: true,
-  address: true,
   latitude: true,
   longitude: true,
+  hasDiscount: true,
+  discountPercent: true,
+  discountLabel: true,
+  discountValidUntil: true,
+} as const;
+
+export const PLACE_DETAILS_SELECT = {
+  ...MAP_PLACE_SELECT,
+  description: true,
+  address: true,
   images: true,
   tags: true,
   estimatedPriceRange: true,
   openingHours: true,
+  discountDetails: true,
   city: {
     select: {
       slug: true,
@@ -23,6 +32,19 @@ export const PLACE_DETAILS_SELECT = {
     },
   },
 } as const;
+
+export function serializeMapPlace<
+  T extends Omit<MapPlace, "discountValidUntil"> & {
+    discountValidUntil: Date | null;
+  },
+>(place: T): Omit<T, "discountValidUntil"> & { discountValidUntil: string | null } {
+  return {
+    ...place,
+    discountValidUntil: place.discountValidUntil
+      ? place.discountValidUntil.toISOString()
+      : null,
+  };
+}
 
 /**
  * Fetches active map places for a given city slug from PostgreSQL via Prisma.
@@ -36,25 +58,20 @@ export async function getMapPlaces(
     return [];
   }
 
-  return prisma.place.findMany({
+  const places = await prisma.place.findMany({
     where: {
       city: {
         slug: normalizedSlug,
         isActive: true,
       },
     },
-    select: {
-      id: true,
-      slug: true,
-      name: true,
-      category: true,
-      latitude: true,
-      longitude: true,
-    },
+    select: MAP_PLACE_SELECT,
     orderBy: {
       name: "asc",
     },
   });
+
+  return places.map(serializeMapPlace);
 }
 
 /**
@@ -69,7 +86,7 @@ export async function getCityPlaces(
     return [];
   }
 
-  return prisma.place.findMany({
+  const places = await prisma.place.findMany({
     where: {
       city: {
         slug: normalizedSlug,
@@ -81,6 +98,8 @@ export async function getCityPlaces(
       name: "asc",
     },
   });
+
+  return places.map(serializeMapPlace);
 }
 
 /**
@@ -93,8 +112,10 @@ export async function getPlaceById(id: string): Promise<PlaceDetails | null> {
     return null;
   }
 
-  return prisma.place.findUnique({
+  const place = await prisma.place.findUnique({
     where: { id: trimmedId },
     select: PLACE_DETAILS_SELECT,
   });
+
+  return place ? serializeMapPlace(place) : null;
 }

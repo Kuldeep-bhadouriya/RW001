@@ -2,6 +2,10 @@
 
 import { getCategoryMarkerStyle } from "@/lib/map/marker-styles";
 import {
+  formatDiscountValidUntil,
+  getDiscountBadgeLabel,
+} from "@/lib/places/discounts";
+import {
   formatApproximateDistance,
   hasValidCoordinates,
 } from "@/lib/places/distance";
@@ -304,6 +308,10 @@ export function HangoutPlanView({
                 const isLast = index === stops.length - 1;
                 const isSelected = selectedPlaceId === stop.place.id;
                 const distanceLabel = formatApproximateDistance(stop.distanceKm);
+                const discountBadge = getDiscountBadgeLabel(stop.place);
+                const discountValidUntil = formatDiscountValidUntil(
+                  stop.place.discountValidUntil
+                );
                 const hasPlanStartCoords = hasValidCoordinates(
                   plan.startingLocation
                 );
@@ -340,6 +348,11 @@ export function HangoutPlanView({
                             >
                               {categoryStyle.label}
                             </span>
+                            {discountBadge && (
+                              <span className="inline-flex items-center rounded-full bg-emerald-600 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                                {discountBadge}
+                              </span>
+                            )}
                             {priceLabel && (
                               <span className="rounded-full border border-zinc-200 bg-white px-2.5 py-0.5 text-[11px] font-medium text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
                                 {priceLabel}
@@ -454,11 +467,30 @@ export function HangoutPlanView({
                       </p>
                     )}
 
-                    <div className="mt-3 sm:pl-11">
+                    <div className="mt-3 space-y-2 sm:pl-11">
                       <div className="rounded-xl border border-amber-200/80 bg-amber-50/70 px-3.5 py-2.5 text-xs leading-relaxed text-amber-950 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
                         <span className="font-semibold">Why recommended: </span>
                         <span>{stop.reason}</span>
                       </div>
+                      {discountBadge && (
+                        <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/80 px-3.5 py-2.5 text-xs leading-relaxed text-emerald-950 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-200">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-semibold">
+                              Discount ({discountBadge})
+                            </span>
+                            {discountValidUntil && (
+                              <span className="text-[11px] text-emerald-700 dark:text-emerald-300">
+                                Valid until {discountValidUntil}
+                              </span>
+                            )}
+                          </div>
+                          {stop.place.discountDetails && (
+                            <p className="mt-1">
+                              {stop.place.discountDetails}
+                            </p>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     {displayTags.length > 0 && (

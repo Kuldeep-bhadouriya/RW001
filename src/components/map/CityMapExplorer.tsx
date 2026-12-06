@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { CityMap } from "@/components/map/CityMap";
 import { MapFilterBar } from "@/components/map/MapFilterBar";
 import { fetchMapPlaces } from "@/lib/places/client";
+import { hasActiveDiscount } from "@/lib/places/discounts";
 import type { MapPlace, PlaceCategory } from "@/types/place";
 
 interface CityMapExplorerProps {
@@ -20,6 +21,7 @@ export function CityMapExplorer({
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] =
     useState<PlaceCategory | null>(null);
+  const [discountsOnly, setDiscountsOnly] = useState(false);
 
   const loadPlaces = useCallback(
     async (signal?: AbortSignal) => {
@@ -72,26 +74,35 @@ export function CityMapExplorer({
     return counts;
   }, [places]);
 
+  const discountCount = useMemo(
+    () => places.filter((place) => hasActiveDiscount(place)).length,
+    [places]
+  );
+
   const filteredPlaces = useMemo(() => {
     const normalizedQuery = searchQuery.trim().toLowerCase();
 
     return places.filter((place) => {
       const matchesCategory =
         selectedCategory === null || place.category === selectedCategory;
+      const matchesDiscount = !discountsOnly || hasActiveDiscount(place);
       const matchesName =
         normalizedQuery.length === 0 ||
         place.name.toLowerCase().includes(normalizedQuery);
-      return matchesCategory && matchesName;
+      return matchesCategory && matchesDiscount && matchesName;
     });
-  }, [places, searchQuery, selectedCategory]);
+  }, [discountsOnly, places, searchQuery, selectedCategory]);
 
   const handleClearFilters = useCallback(() => {
     setSearchQuery("");
     setSelectedCategory(null);
+    setDiscountsOnly(false);
   }, []);
 
   const hasActiveFilters =
-    searchQuery.trim().length > 0 || selectedCategory !== null;
+    searchQuery.trim().length > 0 ||
+    selectedCategory !== null ||
+    discountsOnly;
 
   const emptyStateNode =
     hasActiveFilters && places.length > 0 ? (
@@ -117,6 +128,9 @@ export function CityMapExplorer({
         onSearchChange={setSearchQuery}
         selectedCategory={selectedCategory}
         onCategoryChange={setSelectedCategory}
+        discountsOnly={discountsOnly}
+        onDiscountsOnlyChange={setDiscountsOnly}
+        discountCount={discountCount}
         onClearFilters={handleClearFilters}
         totalCount={places.length}
         filteredCount={filteredPlaces.length}

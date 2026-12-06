@@ -21,6 +21,7 @@ import { PlaceDetails } from "@/components/places/PlaceDetails";
 import { GWALIOR_MAP_DEFAULTS } from "@/lib/map/constants";
 import { getCategoryMarkerStyle } from "@/lib/map/marker-styles";
 import { fetchMapPlaces } from "@/lib/places/client";
+import { getDiscountBadgeLabel } from "@/lib/places/discounts";
 import { hasValidCoordinates } from "@/lib/places/distance";
 import type {
   MapPlace,
@@ -62,6 +63,14 @@ interface MarkerEntry {
 const BASE_MARKER_CLASSES =
   "relative flex cursor-pointer items-center justify-center rounded-full border-2 border-white text-white shadow-md transition-transform hover:scale-110 focus:outline-none";
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 function applyMarkerElement(
   button: HTMLButtonElement,
   place: MapPlace,
@@ -71,44 +80,66 @@ function applyMarkerElement(
 ) {
   const style = getCategoryMarkerStyle(place.category);
   const isInPlan = planOrder !== undefined;
+  const discountLabel = getDiscountBadgeLabel(place);
+  const hasDiscount = discountLabel !== null;
 
   const sizeClass = isInPlan
     ? "h-9 w-9"
     : hasActivePlan
-      ? "h-6 w-6 opacity-45 hover:opacity-90"
-      : "h-8 w-8";
+      ? hasDiscount
+        ? "h-7 w-7 opacity-90 hover:opacity-100"
+        : "h-6 w-6 opacity-45 hover:opacity-90"
+      : hasDiscount
+        ? "h-9 w-9"
+        : "h-8 w-8";
 
   const highlightClass = isSelected
-    ? `scale-125 ring-4 ${style.ringClass}`
-    : isInPlan
-      ? "ring-2 ring-amber-400 shadow-lg"
-      : "";
+    ? `scale-125 ring-4 ${hasDiscount ? "ring-emerald-300" : style.ringClass}`
+    : isInPlan && hasDiscount
+      ? "ring-2 ring-emerald-400 shadow-[0_0_14px_rgba(16,185,129,0.7)]"
+      : isInPlan
+        ? "ring-2 ring-amber-400 shadow-lg"
+        : hasDiscount
+          ? "ring-2 ring-emerald-400 shadow-[0_0_14px_rgba(16,185,129,0.65)]"
+          : "";
 
   button.className = `${BASE_MARKER_CLASSES} ${sizeClass} ${style.bgClass} ${highlightClass}`;
+  const discountAriaSuffix = discountLabel ? ` — ${discountLabel} discount` : "";
   button.setAttribute(
     "aria-label",
     isInPlan
-      ? `Stop ${planOrder}: ${place.name} (${style.label})`
-      : `${place.name} (${style.label})`
+      ? `Stop ${planOrder}: ${place.name} (${style.label})${discountAriaSuffix}`
+      : `${place.name} (${style.label})${discountAriaSuffix}`
   );
   button.setAttribute("aria-pressed", String(isSelected));
-  button.title = isInPlan ? `#${planOrder} ${place.name}` : place.name;
+  button.title = `${isInPlan ? `#${planOrder} ` : ""}${place.name}${
+    discountLabel ? ` (${discountLabel})` : ""
+  }`;
 
   const orderKey = isInPlan ? String(planOrder) : "";
+  const discountKey = discountLabel ?? "";
   if (
     button.dataset.category !== place.category ||
-    button.dataset.planOrder !== orderKey
+    button.dataset.planOrder !== orderKey ||
+    button.dataset.discountKey !== discountKey
   ) {
     button.dataset.category = place.category;
     button.dataset.planOrder = orderKey;
+    button.dataset.discountKey = discountKey;
 
     const iconSizeClass =
-      !isInPlan && hasActivePlan ? "h-3 w-3" : "h-4 w-4";
+      !isInPlan && hasActivePlan && !hasDiscount ? "h-3 w-3" : "h-4 w-4";
+    const discountHalo = hasDiscount
+      ? '<span class="discount-marker-halo pointer-events-none absolute -inset-1.5 rounded-full bg-emerald-400/70" aria-hidden="true"></span>'
+      : "";
     const orderBadge = isInPlan
       ? `<span class="pointer-events-none absolute -top-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full border border-white bg-zinc-900 px-1 text-[10px] font-bold leading-none text-white shadow-xs">${planOrder}</span>`
       : "";
+    const discountBadge = discountLabel
+      ? `<span class="pointer-events-none absolute -bottom-2.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-white bg-emerald-600 px-1.5 py-0.5 text-[9px] font-extrabold leading-none tracking-tight text-white shadow-sm">${escapeHtml(discountLabel)}</span>`
+      : "";
 
-    button.innerHTML = `<svg class="${iconSizeClass} pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${style.iconPaths}</svg>${orderBadge}`;
+    button.innerHTML = `${discountHalo}<svg class="${iconSizeClass} relative pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${style.iconPaths}</svg>${orderBadge}${discountBadge}`;
   }
 }
 
@@ -477,7 +508,14 @@ export function CityMap({
       const existing = markerStore.get(place.id);
       const isSelected = place.id === selectedPlaceId;
       const planOrder = plannedPlaceOrder?.[place.id];
-      const zIndex = isSelected ? "30" : planOrder !== undefined ? "20" : "1";
+      const hasDiscount = getDiscountBadgeLabel(place) !== null;
+      const zIndex = isSelected
+        ? "30"
+        : planOrder !== undefined
+          ? "20"
+          : hasDiscount
+            ? "10"
+            : "1";
 
       if (existing) {
         if (
@@ -573,6 +611,9 @@ export function CityMap({
   const selectedStyle = selectedPlace
     ? getCategoryMarkerStyle(selectedPlace.category)
     : null;
+  const selectedDiscountBadge = selectedPlace
+    ? getDiscountBadgeLabel(selectedPlace)
+    : null;
 
   return (
     <div
@@ -655,13 +696,20 @@ export function CityMap({
             <div className="flex flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white p-4 shadow-lg dark:border-zinc-800 dark:bg-zinc-950">
               <div className="flex items-start justify-between gap-3">
                 <div className="space-y-1">
-                  {selectedStyle && (
-                    <span
-                      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${selectedStyle.badgeClass}`}
-                    >
-                      {selectedStyle.label}
-                    </span>
-                  )}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {selectedStyle && (
+                      <span
+                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${selectedStyle.badgeClass}`}
+                      >
+                        {selectedStyle.label}
+                      </span>
+                    )}
+                    {selectedDiscountBadge && (
+                      <span className="inline-flex items-center rounded-full bg-emerald-600 px-2.5 py-0.5 text-xs font-semibold text-white">
+                        {selectedDiscountBadge}
+                      </span>
+                    )}
+                  </div>
                   <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-50">
                     {selectedPlace.name}
                   </h2>

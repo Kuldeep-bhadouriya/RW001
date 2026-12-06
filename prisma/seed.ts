@@ -76,6 +76,11 @@ async function main() {
             tags: place.tags,
             estimatedPriceRange: place.estimatedPriceRange,
             openingHours: place.openingHours ?? Prisma.DbNull,
+            hasDiscount: place.hasDiscount ?? false,
+            discountPercent: place.discountPercent ?? null,
+            discountLabel: place.discountLabel ?? null,
+            discountDetails: place.discountDetails ?? null,
+            discountValidUntil: place.discountValidUntil ?? null,
           },
           create: {
             slug: place.slug,
@@ -90,6 +95,11 @@ async function main() {
             tags: place.tags,
             estimatedPriceRange: place.estimatedPriceRange,
             openingHours: place.openingHours ?? Prisma.DbNull,
+            hasDiscount: place.hasDiscount ?? false,
+            discountPercent: place.discountPercent ?? null,
+            discountLabel: place.discountLabel ?? null,
+            discountDetails: place.discountDetails ?? null,
+            discountValidUntil: place.discountValidUntil ?? null,
           },
         });
       }

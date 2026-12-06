@@ -1,6 +1,10 @@
 import type { ReactNode } from "react";
 import { getCategoryMarkerStyle } from "@/lib/map/marker-styles";
 import {
+  formatDiscountValidUntil,
+  getDiscountBadgeLabel,
+} from "@/lib/places/discounts";
+import {
   formatCoordinates,
   formatOpeningHours,
   formatPriceRange,
@@ -24,6 +28,8 @@ export function PlaceDetails({
   const categoryStyle = getCategoryMarkerStyle(place.category);
   const priceLabel = formatPriceRange(place.estimatedPriceRange);
   const formattedHours = formatOpeningHours(place.openingHours);
+  const discountBadge = getDiscountBadgeLabel(place);
+  const discountValidUntil = formatDiscountValidUntil(place.discountValidUntil);
   const isSampleRecord = place.tags.includes("sample-dataset");
   const displayTags = place.tags.filter((tag) => tag !== "sample-dataset");
 
@@ -40,6 +46,11 @@ export function PlaceDetails({
             >
               {categoryStyle.label}
             </span>
+            {discountBadge && (
+              <span className="inline-flex items-center rounded-full bg-emerald-600 px-2.5 py-0.5 text-xs font-semibold text-white">
+                {discountBadge}
+              </span>
+            )}
             {isSampleRecord && (
               <span className="inline-flex items-center rounded-full border border-zinc-200 bg-zinc-100 px-2 py-0.5 text-[11px] font-medium text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
                 Sample data
@@ -95,6 +106,31 @@ export function PlaceDetails({
           <div className="rounded-xl border border-dashed border-zinc-200 bg-zinc-50 px-3 py-2.5 text-xs text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900/50 dark:text-zinc-400">
             No photos available yet.
           </div>
+        )}
+
+        {discountBadge && (
+          <section
+            aria-label="Available discount"
+            className="rounded-xl border border-emerald-200 bg-emerald-50/80 px-3.5 py-3 dark:border-emerald-900/60 dark:bg-emerald-950/40"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-900 dark:text-emerald-200">
+                <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[11px] font-bold text-white">
+                  {discountBadge}
+                </span>
+                <span>Special Discount</span>
+              </span>
+              {discountValidUntil && (
+                <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                  Valid until {discountValidUntil}
+                </span>
+              )}
+            </div>
+            <p className="mt-1.5 text-xs leading-relaxed text-emerald-900/90 dark:text-emerald-200/90">
+              {place.discountDetails?.trim() ||
+                "Discount available at this place."}
+            </p>
+          </section>
         )}
 
         <section className="space-y-1">

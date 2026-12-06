@@ -10,6 +10,10 @@ export interface MapPlace {
   category: PlaceCategory;
   latitude: number;
   longitude: number;
+  hasDiscount: boolean;
+  discountPercent: number | null;
+  discountLabel: string | null;
+  discountValidUntil: string | null;
 }
 
 /** Full place details shared across the City Map and future Local Hangout Planner. */
@@ -20,6 +24,7 @@ export interface PlaceDetails extends MapPlace {
   tags: string[];
   estimatedPriceRange: PriceRange | null;
   openingHours: unknown;
+  discountDetails: string | null;
   city: {
     slug: string;
     name: string;

@@ -12,6 +12,9 @@ interface MapFilterBarProps {
   onSearchChange: (value: string) => void;
   selectedCategory: PlaceCategory | null;
   onCategoryChange: (category: PlaceCategory | null) => void;
+  discountsOnly: boolean;
+  onDiscountsOnlyChange: (value: boolean) => void;
+  discountCount: number;
   onClearFilters: () => void;
   totalCount: number;
   filteredCount: number;
@@ -24,6 +27,9 @@ export function MapFilterBar({
   onSearchChange,
   selectedCategory,
   onCategoryChange,
+  discountsOnly,
+  onDiscountsOnlyChange,
+  discountCount,
   onClearFilters,
   totalCount,
   filteredCount,
@@ -31,7 +37,9 @@ export function MapFilterBar({
   categoryCounts,
 }: MapFilterBarProps) {
   const hasActiveFilters =
-    searchQuery.trim().length > 0 || selectedCategory !== null;
+    searchQuery.trim().length > 0 ||
+    selectedCategory !== null ||
+    discountsOnly;
 
   return (
     <section
@@ -126,6 +134,38 @@ export function MapFilterBar({
           }`}
         >
           All
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onDiscountsOnlyChange(!discountsOnly)}
+          aria-pressed={discountsOnly}
+          className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
+            discountsOnly
+              ? "bg-emerald-600 text-white shadow-xs"
+              : "border border-emerald-200 bg-emerald-50/80 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-950/80"
+          }`}
+        >
+          <span
+            className={`h-2 w-2 rounded-full ${
+              discountsOnly
+                ? "bg-white"
+                : "bg-emerald-500 ring-2 ring-emerald-300/80 dark:ring-emerald-700"
+            }`}
+            aria-hidden="true"
+          />
+          <span>Discounts</span>
+          {!isLoading && (
+            <span
+              className={
+                discountsOnly
+                  ? "text-emerald-100"
+                  : "text-emerald-700/80 dark:text-emerald-300/80"
+              }
+            >
+              {discountCount}
+            </span>
+          )}
         </button>
 
         {CATEGORY_ENTRIES.map(([category, style]) => {

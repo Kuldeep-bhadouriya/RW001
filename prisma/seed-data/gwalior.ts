@@ -32,6 +32,11 @@ export interface SeedPlace {
   tags: string[];
   estimatedPriceRange: PriceRange | null;
   openingHours: Record<string, string> | null;
+  hasDiscount?: boolean;
+  discountPercent?: number | null;
+  discountLabel?: string | null;
+  discountDetails?: string | null;
+  discountValidUntil?: Date | null;
   /** Development metadata used to track verification state; not persisted to Place. */
   verification: PlaceVerificationMeta;
 }
@@ -54,6 +59,7 @@ export const GWALIOR_CITY: SeedCity = {
  * - No ratings, prices, addresses, or opening hours are invented.
  * - `estimatedPriceRange`, `openingHours`, and `images` remain null/empty until verified.
  * - Locations with locality-level coordinates are explicitly flagged under `verification`.
+ * - Sample discount offers on selected places are illustrative demo entries for map highlighting.
  */
 export const GWALIOR_SAMPLE_PLACES: SeedPlace[] = [
   {
@@ -234,6 +240,11 @@ export const GWALIOR_SAMPLE_PLACES: SeedPlace[] = [
     tags: ["sample-dataset", "square", "market", "lashkar"],
     estimatedPriceRange: null,
     openingHours: null,
+    hasDiscount: true,
+    discountPercent: 25,
+    discountLabel: "25% OFF",
+    discountDetails:
+      "Sample deal: Up to 25% off seasonal handicrafts and textiles at participating market stalls.",
     verification: {
       status: "verified",
       note: "Coordinates and address verified.",
@@ -253,6 +264,11 @@ export const GWALIOR_SAMPLE_PLACES: SeedPlace[] = [
     tags: ["sample-dataset", "cafe", "filter-coffee", "station-road"],
     estimatedPriceRange: null,
     openingHours: null,
+    hasDiscount: true,
+    discountPercent: 20,
+    discountLabel: "20% OFF",
+    discountDetails:
+      "Sample deal: 20% off filter coffee and South Indian snack combos on weekday afternoons.",
     verification: {
       status: "approximate-coordinates",
       note: "Station Road address verified; coordinates reflect the Gwalior Junction Station Road area.",
@@ -272,6 +288,11 @@ export const GWALIOR_SAMPLE_PLACES: SeedPlace[] = [
     tags: ["sample-dataset", "sweets", "local-food", "naya-bazaar"],
     estimatedPriceRange: null,
     openingHours: null,
+    hasDiscount: true,
+    discountPercent: 15,
+    discountLabel: "15% OFF",
+    discountDetails:
+      "Sample deal: 15% off assorted laddoo boxes and festive packs on orders above ₹400.",
     verification: {
       status: "approximate-coordinates",
       note: "Street address verified; coordinates are approximate for the Naya Bazaar / Lashkar hub.",
@@ -291,6 +312,11 @@ export const GWALIOR_SAMPLE_PLACES: SeedPlace[] = [
     tags: ["sample-dataset", "street-food", "evening-market", "lashkar"],
     estimatedPriceRange: null,
     openingHours: null,
+    hasDiscount: true,
+    discountPercent: 10,
+    discountLabel: "10% OFF",
+    discountDetails:
+      "Sample deal: 10% off evening street food platters at participating stalls.",
     verification: {
       status: "approximate-coordinates",
       note: "Market locality verified; coordinates represent the approximate Daulat Ganj / Sarafa Bazaar hub.",

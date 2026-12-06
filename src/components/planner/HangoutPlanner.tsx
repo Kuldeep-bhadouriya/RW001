@@ -7,6 +7,7 @@ import { PreferenceSelector } from "@/components/planner/PreferenceSelector";
 import { SavedPlansPanel } from "@/components/planner/SavedPlansPanel";
 import { StartingLocationSelector } from "@/components/planner/StartingLocationSelector";
 import { fetchMapPlaces } from "@/lib/places/client";
+import { getDiscountBadgeLabel } from "@/lib/places/discounts";
 import {
   formatApproximateDistance,
   hasValidCoordinates,
@@ -812,6 +813,10 @@ export function HangoutPlanner() {
                   In your plan
                 </span>
                 <span className="inline-flex items-center gap-1.5">
+                  <span className="inline-block h-3 w-3 rounded-full bg-emerald-600 ring-2 ring-emerald-400" />
+                  Discount available
+                </span>
+                <span className="inline-flex items-center gap-1.5">
                   <span className="inline-block h-3 w-3 rounded-full bg-zinc-400 opacity-50" />
                   Other places
                 </span>
@@ -825,6 +830,7 @@ export function HangoutPlanner() {
               >
                 {stops.map((stop, index) => {
                   const isSelected = selectedMapPlaceId === stop.place.id;
+                  const discountBadge = getDiscountBadgeLabel(stop.place);
                   return (
                     <button
                       key={stop.place.id}
@@ -851,6 +857,11 @@ export function HangoutPlanner() {
                       <span className="max-w-[140px] truncate">
                         {stop.place.name}
                       </span>
+                      {discountBadge && (
+                        <span className="rounded-full bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
+                          {discountBadge}
+                        </span>
+                      )}
                     </button>
                   );
                 })}

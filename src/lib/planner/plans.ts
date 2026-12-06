@@ -1,4 +1,7 @@
-import { PLACE_DETAILS_SELECT } from "@/lib/places/queries";
+import {
+  PLACE_DETAILS_SELECT,
+  serializeMapPlace,
+} from "@/lib/places/queries";
 import { MOOD_OPTIONS } from "@/lib/planner/options";
 import {
   GUEST_PLAN_TTL_SECONDS,
@@ -83,7 +86,7 @@ function mapPlanRecord(
     : null;
 
   const stops: RecommendedStop[] = record.stops.map((stop) => ({
-    place: stop.place,
+    place: serializeMapPlace(stop.place),
     suggestedRole: stop.suggestedRole,
     reason: stop.reason,
     score: stop.score,
